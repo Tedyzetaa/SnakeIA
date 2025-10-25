@@ -1,0 +1,14 @@
+# 1. Navegue até o diretório do projeto
+cd C:\snake\1.0
+
+# 2. Crie o ambiente conda (se ainda não criou)
+conda env create -f environment.yml
+
+# 3. Ative o ambiente
+conda activate snake-ai
+
+# 4. Execute o programa
+python main.py
+
+# Ou use o script de ativação
+./run_snake_ai.bat
