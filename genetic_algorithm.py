@@ -50,14 +50,32 @@ class GeneticAlgorithm:
         self.history = {
             'best_fitness': [],
             'average_fitness': [],
-            'diversity': []
+            'diversity': [],
+            'best_scores': []
         }
         
         print(f"✅ Algoritmo Genético inicializado: População={self.population_size}")
-    
+
+    def get_training_stats(self):
+        """Retorna estatísticas atuais do treinamento para o dashboard"""
+        if not self.history['best_fitness']:
+            return None
+        
+        return {
+            'best_fitness': self.best_fitness,
+            'average_fitness': self.history['average_fitness'][-1] if self.history['average_fitness'] else 0,
+            'diversity': self.history['diversity'][-1] if self.history['diversity'] else 0,
+            'best_score': self.history['best_scores'][-1] if self.history['best_scores'] else 0,
+            'population_size': self.population_size,
+            'mutation_rate': self.mutation_rate,
+            'crossover_rate': self.crossover_rate,
+            'generation': len(self.history['best_fitness'])
+        }
+
     def evaluate_fitness(self, individual, games=1, max_steps=500):
         """Avalia o fitness de um indivíduo jogando o jogo"""
         total_fitness = 0
+        best_score = 0
         
         for game_num in range(games):
             try:
@@ -75,6 +93,10 @@ class GeneticAlgorithm:
                     if done:
                         break
                 
+                # Atualiza melhor score
+                if game.score > best_score:
+                    best_score = game.score
+                
                 # Cálculo do fitness - balanceado entre score e sobrevivência
                 fitness = (game.score * 20 +          # Recompensa por comer
                           steps * 0.1 +              # Pequena recompensa por sobreviver
@@ -91,13 +113,16 @@ class GeneticAlgorithm:
         
         avg_fitness = total_fitness / games
         individual.fitness = avg_fitness
+        individual.best_score = best_score  # Armazena o melhor score
+        
         return avg_fitness
-    
+
     def evaluate_population(self):
         """Avalia toda a população"""
         print("🔍 Avaliando população...", end=" ")
         
         best_in_generation = -np.inf
+        best_score_in_generation = 0
         
         for i, individual in enumerate(self.population):
             self.fitness_scores[i] = self.evaluate_fitness(individual, games=1, max_steps=300)
@@ -105,6 +130,7 @@ class GeneticAlgorithm:
             # Atualiza melhor da geração atual
             if self.fitness_scores[i] > best_in_generation:
                 best_in_generation = self.fitness_scores[i]
+                best_score_in_generation = individual.best_score
         
         # Atualiza melhor indivíduo global
         best_idx = np.argmax(self.fitness_scores)
@@ -114,10 +140,12 @@ class GeneticAlgorithm:
             self.best_fitness = current_best_fitness
             self.best_individual = self.population[best_idx].copy()
             self.best_generation = len(self.history['best_fitness']) + 1
-            print(f"🎯 Novo recorde: {self.best_fitness:.2f}")
+            print(f"🎯 Novo recorde: {self.best_fitness:.2f} (Score: {best_score_in_generation})")
         else:
-            print(f"📈 Melhor atual: {best_in_generation:.2f}")
-    
+            print(f"📈 Melhor atual: {best_in_generation:.2f} (Score: {best_score_in_generation})")
+        
+        return best_score_in_generation
+
     def selection(self):
         """Seleção por torneio"""
         selected = []
@@ -136,7 +164,7 @@ class GeneticAlgorithm:
             selected.append(self.population[winner_idx].copy())
         
         return selected
-    
+
     def crossover(self, parent1, parent2):
         """Cruzamento de um ponto"""
         if random.random() > self.crossover_rate:
@@ -158,7 +186,7 @@ class GeneticAlgorithm:
         child2.set_weights(child2_weights)
         
         return child1, child2
-    
+
     def mutate(self, individual):
         """Mutação gaussiana"""
         weights = individual.get_weights()
@@ -172,7 +200,7 @@ class GeneticAlgorithm:
         
         individual.set_weights(weights)
         return individual
-    
+
     def calculate_diversity(self):
         """Calcula a diversidade da população"""
         if len(self.population) <= 1:
@@ -188,7 +216,7 @@ class GeneticAlgorithm:
         except Exception as e:
             print(f"⚠️  Erro no cálculo de diversidade: {e}")
             return 0.0
-    
+
     def save_best_model(self, generation, description=""):
         """Salva o melhor modelo atual"""
         if self.best_individual is not None:
@@ -200,7 +228,7 @@ class GeneticAlgorithm:
             )
             return filename
         return None
-    
+
     def load_population(self, model):
         """Carrega uma população de um modelo"""
         if model:
@@ -209,11 +237,11 @@ class GeneticAlgorithm:
             self.best_individual = model.copy()
             self.best_fitness = model.fitness
             print(f"✅ População carregada do modelo com fitness: {model.fitness:.2f}")
-    
+
     def evolve(self):
         """Executa uma geração do algoritmo genético"""
         # Avalia a população atual
-        self.evaluate_population()
+        best_score = self.evaluate_population()
         
         # Atualiza histórico
         current_best = np.max(self.fitness_scores)
@@ -223,6 +251,7 @@ class GeneticAlgorithm:
         self.history['best_fitness'].append(current_best)
         self.history['average_fitness'].append(current_avg)
         self.history['diversity'].append(current_diversity)
+        self.history['best_scores'].append(best_score)
         
         # Seleção
         selected = self.selection()
@@ -253,7 +282,8 @@ class GeneticAlgorithm:
         return {
             'best_fitness': current_best,
             'average_fitness': current_avg,
-            'diversity': current_diversity
+            'diversity': current_diversity,
+            'best_score': best_score
         }
     
     def stop_training(self):
@@ -273,6 +303,7 @@ if __name__ == "__main__":
     print(f"   Melhor fitness: {stats['best_fitness']:.2f}")
     print(f"   Fitness médio: {stats['average_fitness']:.2f}")
     print(f"   Diversidade: {stats['diversity']:.2f}")
+    print(f"   Melhor score: {stats['best_score']}")
     
     # Testa salvamento
     if ga.best_individual:

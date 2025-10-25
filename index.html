@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnakeIA - Visualizador de Rede Neural</title>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Tailwind CSS (opcional) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --primary-color: #3b82f6;
+            --secondary-color: #10b981;
+            --accent-color: #f59e0b;
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-color: #f8fafc;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding: 20px;
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .upload-area {
+            border: 3px dashed var(--primary-color);
+            border-radius: 15px;
+            padding: 40px;
+            text-align: center;
+            margin-bottom: 30px;
+            transition: all 0.3s ease;
+            background: var(--card-bg);
+        }
+
+        .upload-area:hover {
+            border-color: var(--secondary-color);
+            transform: translateY(-2px);
+        }
+
+        .upload-area.dragover {
+            border-color: var(--accent-color);
+            background: rgba(59, 130, 246, 0.1);
+        }
+
+        .btn {
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            margin: 10px;
+        }
+
+        .btn:hover {
+            background: var(--secondary-color);
+            transform: translateY(-2px);
+        }
+
+        .btn:disabled {
+            background: #64748b;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .section {
+            background: var(--card-bg);
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 30px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+        }
+
+        .section-title {
+            color: var(--accent-color);
+            border-bottom: 2px solid var(--primary-color);
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: rgba(30, 41, 59, 0.8);
+            border-radius: 10px;
+            padding: 20px;
+            border-left: 4px solid var(--primary-color);
+        }
+
+        .neural-network {
+            position: relative;
+            height: 400px;
+            background: var(--card-bg);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .neuron {
+            position: absolute;
+            border-radius: 50%;
+            background: var(--primary-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 12px;
+            transition: all 0.3s ease;
+        }
+
+        .neuron.input { background: var(--secondary-color); }
+        .neuron.hidden { background: var(--primary-color); }
+        .neuron.output { background: var(--accent-color); }
+
+        .connection {
+            position: absolute;
+            background: rgba(59, 130, 246, 0.3);
+            transform-origin: 0 0;
+            transition: all 0.3s ease;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .stat-item {
+            background: rgba(255,255,255,0.1);
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: var(--accent-color);
+        }
+
+        .stat-label {
+            font-size: 0.9em;
+            opacity: 0.8;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top: 4px solid var(--accent-color);
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: #ef4444;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 10px 0;
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            
+            .grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .upload-area {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Cabeçalho -->
+        <header class="header">
+            <h1>🐍 SnakeIA - Visualizador de Rede Neural</h1>
+            <p>Carregue um arquivo JSON exportado para visualizar a rede neural treinada</p>
+        </header>
+
+        <!-- Área de Upload -->
+        <section class="section">
+            <h2 class="section-title">📁 Carregar Arquivo</h2>
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-content">
+                    <p>📤 Arraste e solte seu arquivo .json aqui ou</p>
+                    <input type="file" id="fileInput" accept=".json" style="display: none;">
+                    <button class="btn" onclick="document.getElementById('fileInput').click()">
+                        Selecionar Arquivo
+                    </button>
+                    <p style="margin-top: 15px; opacity: 0.8;">
+                        Arquivos suportados: .json exportado do SnakeIA
+                    </p>
+                </div>
+            </div>
+            <div class="error" id="errorMessage"></div>
+        </section>
+
+        <!-- Loading -->
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Processando arquivo...</p>
+        </div>
+
+        <!-- Conteúdo Principal (aparece após carregar arquivo) -->
+        <div id="mainContent" style="display: none;">
+            
+            <!-- Resumo -->
+            <section class="section">
+                <h2 class="section-title">📊 Resumo do Modelo</h2>
+                <div class="stats-grid" id="summaryStats">
+                    <!-- Preenchido dinamicamente -->
+                </div>
+            </section>
+
+            <!-- Gráficos -->
+            <section class="section">
+                <h2 class="section-title">📈 Evolução do Treinamento</h2>
+                <div class="grid">
+                    <div class="card">
+                        <canvas id="fitnessChart"></canvas>
+                    </div>
+                    <div class="card">
+                        <canvas id="diversityChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Rede Neural -->
+            <section class="section">
+                <h2 class="section-title">🧠 Visualização da Rede Neural</h2>
+                <div class="neural-network" id="neuralNetwork">
+                    <!-- Renderizado dinamicamente -->
+                </div>
+                <div style="margin-top: 20px; text-align: center;">
+                    <button class="btn" onclick="toggleWeights()">Alternar Visualização de Pesos</button>
+                    <button class="btn" onclick="resetZoom()">Resetar Zoom</button>
+                </div>
+            </section>
+
+            <!-- Detalhes dos Pesos -->
+            <section class="section">
+                <h2 class="section-title">🔢 Detalhes dos Pesos</h2>
+                <div class="grid">
+                    <div class="card">
+                        <h3>Estatísticas dos Pesos</h3>
+                        <div id="weightStats">
+                            <!-- Preenchido dinamicamente -->
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3>Arquitetura</h3>
+                        <div id="architectureInfo">
+                            <!-- Preenchido dinamicamente -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        // Variáveis globais
+        let modelData = null;
+        let showWeights = true;
+        let fitnessChart = null;
+        let diversityChart = null;
+
+        // Elementos DOM
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const loading = document.getElementById('loading');
+        const mainContent = document.getElementById('mainContent');
+        const errorMessage = document.getElementById('errorMessage');
+
+        // Event Listeners
+        document.addEventListener('DOMContentLoaded', function() {
+            // Upload por clique
+            fileInput.addEventListener('change', handleFileSelect);
+            
+            // Drag and Drop
+            uploadArea.addEventListener('dragover', handleDragOver);
+            uploadArea.addEventListener('dragleave', handleDragLeave);
+            uploadArea.addEventListener('drop', handleFileDrop);
+        });
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        }
+
+        function handleDragLeave(e) {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+        }
+
+        function handleFileDrop(e) {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                processFile(files[0]);
+            }
+        }
+
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (file) {
+                processFile(file);
+            }
+        }
+
+        function processFile(file) {
+            if (file.type !== 'application/json') {
+                showError('Por favor, selecione um arquivo JSON válido.');
+                return;
+            }
+
+            showLoading();
+            hideError();
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    modelData = JSON.parse(e.target.result);
+                    validateAndRender();
+                } catch (error) {
+                    showError('Erro ao processar o arquivo JSON: ' + error.message);
+                    hideLoading();
+                }
+            };
+            reader.onerror = function() {
+                showError('Erro ao ler o arquivo.');
+                hideLoading();
+            };
+            reader.readAsText(file);
+        }
+
+        function validateAndRender() {
+            // Valida estrutura básica do JSON
+            if (!modelData.architecture || !modelData.weights) {
+                showError('Arquivo JSON inválido. Estrutura esperada não encontrada.');
+                hideLoading();
+                return;
+            }
+
+            // Renderiza a interface
+            renderSummary();
+            renderCharts();
+            renderNeuralNetwork();
+            renderWeightDetails();
+            
+            hideLoading();
+            mainContent.style.display = 'block';
+        }
+
+        function renderSummary() {
+            const statsContainer = document.getElementById('summaryStats');
+            const arch = modelData.architecture;
+            const meta = modelData.metadata || {};
+            const weights = modelData.weights;
+            
+            // Calcula algumas estatísticas
+            const allWeights = [
+                ...weights.weights_ih.flat(),
+                ...weights.weights_ho.flat(),
+                ...weights.bias_h.flat(),
+                ...weights.bias_o.flat()
+            ];
+            
+            const weightStats = {
+                mean: allWeights.reduce((a, b) => a + b, 0) / allWeights.length,
+                min: Math.min(...allWeights),
+                max: Math.max(...allWeights),
+                std: Math.sqrt(allWeights.map(x => Math.pow(x - (allWeights.reduce((a, b) => a + b, 0) / allWeights.length), 2)).reduce((a, b) => a + b) / allWeights.length)
+            };
+
+            statsContainer.innerHTML = `
+                <div class="stat-item">
+                    <div class="stat-value">${arch.input_nodes}-${arch.hidden_nodes}-${arch.output_nodes}</div>
+                    <div class="stat-label">Arquitetura</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value">${meta.fitness ? meta.fitness.toFixed(2) : 'N/A'}</div>
+                    <div class="stat-label">Fitness</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value">${allWeights.length}</div>
+                    <div class="stat-label">Parâmetros</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value">${weightStats.mean.toFixed(4)}</div>
+                    <div class="stat-label">Média dos Pesos</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value">${meta.generation || 'N/A'}</div>
+                    <div class="stat-label">Geração</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value">${weightStats.std.toFixed(4)}</div>
+                    <div class="stat-label">Desvio Padrão</div>
+                </div>
+            `;
+        }
+
+        function renderCharts() {
+            // Dados de exemplo (substitua pelos dados reais do seu JSON)
+            const trainingHistory = modelData.training_history || generateSampleData();
+            
+            // Gráfico de Fitness
+            const fitnessCtx = document.getElementById('fitnessChart').getContext('2d');
+            if (fitnessChart) fitnessChart.destroy();
+            
+            fitnessChart = new Chart(fitnessCtx, {
+                type: 'line',
+                data: {
+                    labels: trainingHistory.generations,
+                    datasets: [{
+                        label: 'Melhor Fitness',
+                        data: trainingHistory.best_fitness,
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }, {
+                        label: 'Fitness Médio',
+                        data: trainingHistory.average_fitness,
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Evolução do Fitness'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+
+            // Gráfico de Diversidade
+            const diversityCtx = document.getElementById('diversityChart').getContext('2d');
+            if (diversityChart) diversityChart.destroy();
+            
+            diversityChart = new Chart(diversityCtx, {
+                type: 'line',
+                data: {
+                    labels: trainingHistory.generations,
+                    datasets: [{
+                        label: 'Diversidade',
+                        data: trainingHistory.diversity,
+                        borderColor: '#f59e0b',
+                        backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Evolução da Diversidade'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderNeuralNetwork() {
+            const container = document.getElementById('neuralNetwork');
+            container.innerHTML = '';
+            
+            const arch = modelData.architecture;
+            const weights = modelData.weights;
+            
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            const layerSpacing = width / 4;
+            const neuronRadius = 15;
+            
+            // Camadas
+            const layers = [
+                { type: 'input', count: arch.input_nodes, x: layerSpacing },
+                { type: 'hidden', count: arch.hidden_nodes, x: layerSpacing * 2 },
+                { type: 'output', count: arch.output_nodes, x: layerSpacing * 3 }
+            ];
+            
+            // Desenha conexões
+            drawConnections(container, layers, weights, width, height, neuronRadius);
+            
+            // Desenha neurônios
+            layers.forEach(layer => {
+                for (let i = 0; i < layer.count; i++) {
+                    const y = ((i + 1) * height) / (layer.count + 1);
+                    const neuron = document.createElement('div');
+                    neuron.className = `neuron ${layer.type}`;
+                    neuron.style.left = `${layer.x - neuronRadius}px`;
+                    neuron.style.top = `${y - neuronRadius}px`;
+                    neuron.style.width = `${neuronRadius * 2}px`;
+                    neuron.style.height = `${neuronRadius * 2}px`;
+                    neuron.title = `${layer.type} neuron ${i + 1}`;
+                    container.appendChild(neuron);
+                }
+            });
+        }
+
+        function drawConnections(container, layers, weights, width, height, neuronRadius) {
+            // Conexões input -> hidden
+            const inputLayer = layers[0];
+            const hiddenLayer = layers[1];
+            const outputLayer = layers[2];
+            
+            // Input to Hidden
+            for (let i = 0; i < inputLayer.count; i++) {
+                for (let j = 0; j < hiddenLayer.count; j++) {
+                    const weight = weights.weights_ih[j][i];
+                    drawConnection(
+                        container,
+                        inputLayer.x + neuronRadius,
+                        ((i + 1) * height) / (inputLayer.count + 1),
+                        hiddenLayer.x - neuronRadius,
+                        ((j + 1) * height) / (hiddenLayer.count + 1),
+                        weight
+                    );
+                }
+            }
+            
+            // Hidden to Output
+            for (let i = 0; i < hiddenLayer.count; i++) {
+                for (let j = 0; j < outputLayer.count; j++) {
+                    const weight = weights.weights_ho[j][i];
+                    drawConnection(
+                        container,
+                        hiddenLayer.x + neuronRadius,
+                        ((i + 1) * height) / (hiddenLayer.count + 1),
+                        outputLayer.x - neuronRadius,
+                        ((j + 1) * height) / (outputLayer.count + 1),
+                        weight
+                    );
+                }
+            }
+        }
+
+        function drawConnection(container, x1, y1, x2, y2, weight) {
+            const connection = document.createElement('div');
+            connection.className = 'connection';
+            
+            const length = Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
+            const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+            
+            connection.style.width = `${length}px`;
+            connection.style.height = showWeights ? `${Math.abs(weight) * 3 + 1}px` : '1px';
+            connection.style.left = `${x1}px`;
+            connection.style.top = `${y1}px`;
+            connection.style.transform = `rotate(${angle}deg)`;
+            connection.style.opacity = showWeights ? Math.min(Math.abs(weight) + 0.3, 1) : '0.3';
+            connection.style.background = weight >= 0 ? 
+                `rgba(16, 185, 129, ${Math.abs(weight)})` : 
+                `rgba(239, 68, 68, ${Math.abs(weight)})`;
+            
+            connection.title = `Peso: ${weight.toFixed(4)}`;
+            container.appendChild(connection);
+        }
+
+        function renderWeightDetails() {
+            const weightStats = document.getElementById('weightStats');
+            const archInfo = document.getElementById('architectureInfo');
+            const weights = modelData.weights;
+            
+            const allWeights = [
+                ...weights.weights_ih.flat(),
+                ...weights.weights_ho.flat(),
+                ...weights.bias_h.flat(),
+                ...weights.bias_o.flat()
+            ];
+            
+            const stats = {
+                total: allWeights.length,
+                positive: allWeights.filter(w => w > 0).length,
+                negative: allWeights.filter(w => w < 0).length,
+                zero: allWeights.filter(w => w === 0).length,
+                mean: allWeights.reduce((a, b) => a + b, 0) / allWeights.length,
+                std: Math.sqrt(allWeights.map(x => Math.pow(x - (allWeights.reduce((a, b) => a + b, 0) / allWeights.length), 2)).reduce((a, b) => a + b) / allWeights.length),
+                min: Math.min(...allWeights),
+                max: Math.max(...allWeights)
+            };
+            
+            weightStats.innerHTML = `
+                <p><strong>Total de Pesos:</strong> ${stats.total}</p>
+                <p><strong>Pesos Positivos:</strong> ${stats.positive} (${((stats.positive/stats.total)*100).toFixed(1)}%)</p>
+                <p><strong>Pesos Negativos:</strong> ${stats.negative} (${((stats.negative/stats.total)*100).toFixed(1)}%)</p>
+                <p><strong>Pesos Zero:</strong> ${stats.zero}</p>
+                <p><strong>Média:</strong> ${stats.mean.toFixed(6)}</p>
+                <p><strong>Desvio Padrão:</strong> ${stats.std.toFixed(6)}</p>
+                <p><strong>Mínimo:</strong> ${stats.min.toFixed(6)}</p>
+                <p><strong>Máximo:</strong> ${stats.max.toFixed(6)}</p>
+            `;
+            
+            const arch = modelData.architecture;
+            archInfo.innerHTML = `
+                <p><strong>Camada de Entrada:</strong> ${arch.input_nodes} neurônios</p>
+                <p><strong>Camada Oculta:</strong> ${arch.hidden_nodes} neurônios</p>
+                <p><strong>Camada de Saída:</strong> ${arch.output_nodes} neurônios</p>
+                <p><strong>Conexões Input-Hidden:</strong> ${arch.input_nodes * arch.hidden_nodes}</p>
+                <p><strong>Conexões Hidden-Output:</strong> ${arch.hidden_nodes * arch.output_nodes}</p>
+                <p><strong>Total de Conexões:</strong> ${(arch.input_nodes * arch.hidden_nodes) + (arch.hidden_nodes * arch.output_nodes)}</p>
+            `;
+        }
+
+        function toggleWeights() {
+            showWeights = !showWeights;
+            renderNeuralNetwork();
+        }
+
+        function resetZoom() {
+            // Implementar reset de zoom se necessário
+            renderNeuralNetwork();
+        }
+
+        function showLoading() {
+            loading.style.display = 'block';
+            mainContent.style.display = 'none';
+        }
+
+        function hideLoading() {
+            loading.style.display = 'none';
+        }
+
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorMessage.style.display = 'block';
+        }
+
+        function hideError() {
+            errorMessage.style.display = 'none';
+        }
+
+        // Função auxiliar para gerar dados de exemplo
+        function generateSampleData() {
+            const generations = 100;
+            const data = {
+                generations: Array.from({length: generations}, (_, i) => i + 1),
+                best_fitness: [],
+                average_fitness: [],
+                diversity: []
+            };
+            
+            let currentFitness = 10;
+            for (let i = 0; i < generations; i++) {
+                currentFitness += Math.random() * 5 - 1;
+                data.best_fitness.push(Math.max(0, currentFitness));
+                data.average_fitness.push(Math.max(0, currentFitness * (0.7 + Math.random() * 0.3)));
+                data.diversity.push(2 + Math.random() * 3);
+            }
+            
+            return data;
+        }
+    </script>
+</body>
+</html>

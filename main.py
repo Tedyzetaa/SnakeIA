@@ -3,7 +3,7 @@
 
 """
 Snake AI com Algoritmo Genético - Treinamento Contínuo
-Versão Windows
+Versão com Dashboard Integrado
 """
 
 import os
@@ -11,7 +11,7 @@ import sys
 import time
 import threading
 import argparse
-import msvcrt  # Para Windows - substitui termios
+import msvcrt  # Para Windows
 
 # Configuração inicial para evitar problemas de display
 import matplotlib
@@ -69,7 +69,7 @@ def setup_environment():
 def print_banner():
     """Imprime banner do programa"""
     print("\n" + "="*70)
-    print("           SNAKE AI - TREINAMENTO CONTÍNUO")
+    print("           SNAKE AI - TREINAMENTO COM DASHBOARD")
     print("="*70)
     print(" Comandos durante o treinamento:")
     print("   [S] - Parar treinamento")
@@ -77,6 +77,7 @@ def print_banner():
     print("   [P] - Pausar/Continuar treinamento")
     print("   [I] - Mostrar informações atuais")
     print("   [Q] - Sair do programa")
+    print("   🎮 Use os BOTÕES no dashboard para controle!")
     print("="*70)
 
 
@@ -88,15 +89,64 @@ def print_training_commands():
     print("   P - ⏸️  Pausar/Continuar")
     print("   I - 📊 Informações atuais")
     print("   Q - ❌ Sair do programa")
+    print("   🎮 OU use os BOTÕES no dashboard!")
 
 
-def continuous_training(controller, args):
+def create_dynamic_game_state(generation, fitness, best_individual=None):
+    """Cria um estado de jogo dinâmico para o dashboard"""
+    try:
+        # Tenta obter estado real do jogo se disponível
+        if best_individual and hasattr(best_individual, 'get_game_state'):
+            return best_individual.get_game_state()
+    except:
+        pass
+    
+    # Fallback: cria estado simulado
+    snake_length = 3 + int(fitness / 80)
+    snake_length = min(15, max(3, snake_length))
+    
+    direction = (generation // 10) % 4
+    base_x, base_y = 7, 7
+    
+    # Cria cobrinha baseada na direção
+    snake = []
+    for i in range(snake_length):
+        if direction == 0:  # direita
+            snake.append((base_x + i, base_y))
+        elif direction == 1:  # baixo
+            snake.append((base_x, base_y + i))
+        elif direction == 2:  # esquerda
+            snake.append((base_x - i, base_y))
+        else:  # cima
+            snake.append((base_x, base_y - i))
+    
+    # Limita ao grid
+    snake = [(max(1, min(13, x)), max(1, min(13, y))) for x, y in snake]
+    
+    # Comida em posição oposta
+    food_x = (base_x + 6) % 12 + 1
+    food_y = (base_y + 6) % 12 + 1
+    
+    # Evita comida na cobra
+    while (food_x, food_y) in snake:
+        food_x = (food_x + 2) % 12 + 1
+        food_y = (food_y + 2) % 12 + 1
+    
+    return {
+        'snake': snake,
+        'food': (food_x, food_y),
+        'score': snake_length - 3,
+        'game_over': False
+    }
+
+
+def continuous_training(controller, args, demo_callback=None):
     """Executa o treinamento contínuo em uma thread separada"""
     try:
         print("🎯 Inicializando algoritmo genético...")
         ga = GeneticAlgorithm()
         ga.population_size = args.population
-        ga.generations = 1000000  # Número muito alto para treinamento contínuo
+        ga.generations = 1000000
         
         # Carrega último modelo se especificado
         if args.continue_training:
@@ -106,25 +156,94 @@ def continuous_training(controller, args):
                 ga.load_population(best_model)
                 print(f"🔄 Continuando do modelo com fitness: {best_model.fitness:.2f}")
         
-        # Inicializa visualização
-        viz = None
+        # Inicializa dashboard COM CALLBACK
+        dashboard = None
+        dashboard_controller = None
+        
         if not args.no_viz:
             try:
-                viz = Visualization()
-                print("📊 Visualização ativada")
+                from dashboard_training import TrainingDashboard
+                dashboard = TrainingDashboard()
+                dashboard_controller = dashboard
+                
+                # Define callback para comunicação
+                def handle_dashboard_command(command):
+                    print(f"🎮 Dashboard command: {command}")
+                    if command == 'pause':
+                        controller.is_training = False
+                        print("⏸️ Treinamento PAUSADO via dashboard")
+                    elif command == 'resume':
+                        controller.is_training = True  
+                        print("▶️ Treinamento CONTINUADO via dashboard")
+                    elif command == 'stop':
+                        controller.should_stop = True
+                        print("⏹️ Treinamento PARADO via dashboard")
+                    elif command == 'save':
+                        # Salva o modelo atual
+                        if ga.best_individual:
+                            filename = ga.save_best_model(
+                                controller.current_generation, 
+                                "Salvo via dashboard"
+                            )
+                            if filename:
+                                print(f"💾 Modelo salvo via dashboard: {os.path.basename(filename)}")
+                        else:
+                            print("❌ Nenhum modelo para salvar")
+                    elif command == 'demo':
+                        # Fecha o dashboard e chama callback para demo
+                        if ga.best_individual and demo_callback:
+                            print("🎮 Fechando dashboard para demonstração...")
+                            controller.should_stop = True  # Para o treinamento
+                            # O callback será chamado após o dashboard fechar
+                
+                dashboard.set_control_callback(handle_dashboard_command)
+                
+                if dashboard.initialized:
+                    print("📊 Dashboard com controles inicializado!")
+                else:
+                    print("❌ Dashboard falhou ao inicializar")
+                    dashboard = None
+                    dashboard_controller = None
             except Exception as e:
-                print(f"⚠️  Visualização desativada: {e}")
-                args.no_viz = True
+                print(f"⚠️ Dashboard não disponível: {e}")
+                dashboard = None
+                dashboard_controller = None
         
         generation = 0
         last_save_generation = 0
-        last_demo_generation = 0
         start_time = time.time()
         
         print("🚀 Iniciando treinamento contínuo...")
-        print_training_commands()
+        print("🎮 Use os BOTÕES no dashboard para controlar!")
         
-        while not controller.should_stop and controller.is_training:
+        while not controller.should_stop:
+            # Verifica comandos do dashboard
+            if dashboard_controller:
+                control_state = dashboard_controller.get_control_state()
+                if control_state['stopped']:
+                    controller.should_stop = True
+                    print("⏹️ Parando por comando do dashboard...")
+                    break
+                    
+                if control_state['paused'] and controller.is_training:
+                    controller.is_training = False
+                    print("⏸️ Pausado por comando do dashboard...")
+                
+                if not control_state['paused'] and not controller.is_training and not controller.should_stop:
+                    controller.is_training = True
+                    print("▶️ Retomado por comando do dashboard...")
+            
+            if not controller.is_training:
+                # Atualiza dashboard mesmo quando pausado
+                if dashboard and dashboard.initialized and dashboard.running:
+                    try:
+                        dashboard.render()
+                        dashboard.handle_events()
+                    except Exception as e:
+                        print(f"⚠️ Erro no dashboard pausado: {e}")
+                time.sleep(0.1)
+                continue
+            
             generation += 1
             controller.current_generation = generation
             
@@ -132,15 +251,37 @@ def continuous_training(controller, args):
             stats = ga.evolve()
             controller.best_fitness = stats['best_fitness']
             
-            # Atualiza display
+            # Atualiza display no terminal
             print(f"📊 Gen {generation:05d} | "
                   f"Melhor: {stats['best_fitness']:7.2f} | "
                   f"Médio: {stats['average_fitness']:7.2f} | "
-                  f"Div: {stats['diversity']:5.2f}")
+                  f"Div: {stats['diversity']:5.2f} | "
+                  f"Score: {stats['best_score']:2d}")
             
-            # Atualiza visualização
-            if viz is not None:
-                viz.update_plots(generation, stats)
+            # Prepara estado do jogo para o dashboard
+            game_state = create_dynamic_game_state(
+                generation, 
+                stats['best_fitness'], 
+                ga.best_individual
+            )
+            
+            # Atualiza dashboard
+            if dashboard and dashboard.initialized and dashboard.running:
+                try:
+                    dashboard.update_training_data(
+                        generation, 
+                        stats, 
+                        {
+                            'size': ga.population_size,
+                            'mutation_rate': ga.mutation_rate,
+                            'crossover_rate': ga.crossover_rate
+                        },
+                        game_state
+                    )
+                    dashboard.render()
+                    dashboard.handle_events()
+                except Exception as e:
+                    print(f"⚠️ Erro no dashboard: {e}")
             
             # Salva automaticamente a cada X gerações
             if generation - last_save_generation >= args.auto_save:
@@ -148,13 +289,6 @@ def continuous_training(controller, args):
                 if filename:
                     print(f"💾 Modelo salvo: {os.path.basename(filename)}")
                 last_save_generation = generation
-            
-            # Demonstração automática a cada Y gerações
-            if args.auto_demo > 0 and generation - last_demo_generation >= args.auto_demo:
-                if ga.best_individual and not args.no_viz:
-                    print("🎮 Demonstração automática...")
-                    demo_best_individual(ga.best_individual, duration=3, speed=15)
-                last_demo_generation = generation
             
             # Pequena pausa para não sobrecarregar
             time.sleep(0.01)
@@ -170,20 +304,21 @@ def continuous_training(controller, args):
         print(f"⏱️  Tempo total: {training_time:.2f} segundos")
         print(f"🎯 Melhor fitness: {controller.best_fitness:.2f}")
         
-        # Salva modelo final
-        if ga.best_individual:
+        # Salva modelo final se não foi interrompido por demo
+        if ga.best_individual and not controller.should_stop:
             final_filename = ga.save_best_model(generation, "Modelo final")
             if final_filename:
                 print(f"💾 Modelo final salvo: {os.path.basename(final_filename)}")
         
-        # Demonstração final
-        if ga.best_individual and not args.no_viz:
-            print("\n🎮 Demonstração final...")
-            demo_best_individual(ga.best_individual, duration=10, speed=10)
+        # Fecha dashboard
+        if dashboard:
+            dashboard.running = False
+            print("📊 Dashboard fechado")
         
-        # Fecha recursos
-        if viz is not None:
-            viz.close()
+        # Se foi interrompido para demo, chama o callback
+        if controller.should_stop and demo_callback and ga.best_individual:
+            print("🎮 Preparando para demonstração...")
+            demo_callback(ga.best_individual)
         
         pygame.quit()
         
@@ -194,7 +329,7 @@ def continuous_training(controller, args):
         controller.is_training = False
 
 
-def start_training(controller, args):
+def start_training(controller, args, demo_callback=None):
     """Inicia o treinamento em uma thread separada"""
     if controller.is_training:
         print("⚠️  Treinamento já está em andamento!")
@@ -205,7 +340,7 @@ def start_training(controller, args):
     
     controller.training_thread = threading.Thread(
         target=continuous_training, 
-        args=(controller, args),
+        args=(controller, args, demo_callback),
         daemon=True
     )
     controller.training_thread.start()
@@ -259,7 +394,7 @@ def handle_user_input(controller, args):
     print("\n🎮 Pressione qualquer tecla para ver comandos...")
     
     try:
-        while controller.is_training:
+        while controller.is_training or (controller.training_thread and controller.training_thread.is_alive()):
             # Verifica se há entrada disponível (não-bloqueante)
             if msvcrt.kbhit():
                 key = msvcrt.getch().decode('utf-8').lower()
@@ -271,7 +406,6 @@ def handle_user_input(controller, args):
                     
                 elif key == 'd':  # Demo
                     print("\n🎮 Comando de demonstração recebido...")
-                    # Para brevemente para demonstração
                     was_training = controller.is_training
                     controller.is_training = False
                     
@@ -314,16 +448,61 @@ def handle_user_input(controller, args):
     return False
 
 
+def run_training_with_demo_support(args):
+    """Executa treinamento com suporte para demo via dashboard"""
+    controller = TrainingController()
+    
+    def demo_callback(best_individual):
+        """Callback chamado quando o dashboard é fechado para demo"""
+        print("\n" + "="*50)
+        print("          🎮 INICIANDO DEMONSTRAÇÃO")
+        print("="*50)
+        print(f"🏆 Modelo da geração mais recente")
+        print(f"💪 Fitness: {best_individual.fitness:.2f}")
+        print("⏱️  Demo com duração de 15 segundos")
+        print("="*50)
+        
+        try:
+            # Executa a demo
+            demo_best_individual(best_individual, duration=15, speed=10)
+        except Exception as e:
+            print(f"❌ Erro na demonstração: {e}")
+        
+        print("\n" + "="*50)
+        print("           ✅ DEMONSTRAÇÃO CONCLUÍDA")
+        print("="*50)
+        print("🔄 Retornando ao menu principal...")
+        print("💡 Você pode iniciar um novo treinamento")
+        print("="*50)
+    
+    print_banner()
+    print(f"\n⚙️  Configuração:")
+    print(f"   👥 População: {args.population}")
+    print(f"   👀 Dashboard: {'❌ Desativado' if args.no_viz else '✅ Ativado'}")
+    print(f"   💾 Auto-save: A cada {args.auto_save} gerações")
+    print(f"   🔄 Continuar: {'✅ Sim' if args.continue_training else '❌ Não'}")
+    
+    setup_environment()
+    
+    # Inicia o treinamento com callback de demo
+    start_training(controller, args, demo_callback)
+    
+    # Espera o treinamento terminar
+    if controller.training_thread and controller.training_thread.is_alive():
+        controller.training_thread.join()
+    
+    return False  # Sempre retorna ao menu principal
+
+
 def main_continuous_training(args):
-    """Função principal de treinamento contínuo"""
+    """Função principal de treinamento contínuo (para uso sem demo)"""
     controller = TrainingController()
     
     print_banner()
     print(f"\n⚙️  Configuração:")
     print(f"   👥 População: {args.population}")
-    print(f"   👀 Visualização: {'❌ Desativada' if args.no_viz else '✅ Ativada'}")
+    print(f"   👀 Dashboard: {'❌ Desativado' if args.no_viz else '✅ Ativado'}")
     print(f"   💾 Auto-save: A cada {args.auto_save} gerações")
-    print(f"   🎮 Auto-demo: {'❌ Desativada' if args.auto_demo == 0 else f'A cada {args.auto_demo} gerações'}")
     print(f"   🔄 Continuar: {'✅ Sim' if args.continue_training else '❌ Não'}")
     
     setup_environment()
@@ -331,8 +510,15 @@ def main_continuous_training(args):
     # Inicia o treinamento
     start_training(controller, args)
     
-    # Processa entrada do usuário
-    should_exit = handle_user_input(controller, args)
+    # Processa entrada do usuário (apenas se dashboard não estiver ativo)
+    if args.no_viz:
+        should_exit = handle_user_input(controller, args)
+    else:
+        print("🎮 Use o DASHBOARD para controlar o treinamento!")
+        # Espera a thread terminar
+        if controller.training_thread and controller.training_thread.is_alive():
+            controller.training_thread.join()
+        should_exit = False
     
     if not should_exit:
         # Volta ao menu principal
@@ -442,12 +628,23 @@ def export_best_model():
             custom_name = input("💾 Nome personalizado (Enter para automático): ").strip()
             filename = custom_name if custom_name else None
             
-            print(f"\n📤 Exportando em formato {export_format.upper()}...")
-            exported_files = model_manager.export_model(best_model, export_format, filename)
+            print("\n📁 Opções de salvamento:")
+            print("1. Salvar na pasta padrão (exported_models/)")
+            print("2. Escolher local personalizado")
+            
+            save_choice = input("🎯 Escolha (1-2): ").strip()
+            
+            if save_choice == '2':
+                print("\n🖼️  Abrindo seletor de arquivos...")
+                exported_files = model_manager.export_model_with_dialog(best_model, export_format, filename)
+            else:
+                print(f"\n📤 Exportando em formato {export_format.upper()}...")
+                exported_files = model_manager.export_model(best_model, export_format, filename)
             
             if exported_files:
                 print(f"✅ Exportação concluída com sucesso!")
-                print(f"📁 Arquivos criados em: exported_models/")
+                if save_choice == '1':
+                    print(f"📁 Arquivos criados em: exported_models/")
             else:
                 print("❌ Falha na exportação!")
                 
@@ -507,9 +704,9 @@ def advanced_settings():
 def print_menu():
     """Imprime o menu de opções"""
     print("\n" + "="*60)
-    print("            MENU PRINCIPAL - TREINAMENTO CONTÍNUO")
+    print("            MENU PRINCIPAL - TREINAMENTO COM DASHBOARD")
     print("="*60)
-    print("1. 🎯 Iniciar treinamento contínuo (NOVO)")
+    print("1. 🎯 Iniciar treinamento com DASHBOARD")
     print("2. 🔄 Continuar treinamento do último modelo")
     print("3. 🎮 Demonstrar melhor modelo salvo")
     print("4. 📊 Listar modelos salvos")
@@ -535,9 +732,8 @@ def main():
     # Configurações padrão
     class Args:
         population = 50
-        no_viz = False
+        no_viz = False  # Dashboard ativado por padrão
         auto_save = 10
-        auto_demo = 50  # Demonstração automática a cada 50 gerações
         continue_training = False
     
     args = Args()
@@ -548,21 +744,23 @@ def main():
             choice = input("\n🎯 Escolha uma opção (1-8): ").strip()
             
             if choice == '1':
-                # Treinamento novo
+                # Treinamento novo com dashboard E SUPORTE A DEMO
                 args.continue_training = False
-                should_exit = main_continuous_training(args)
+                args.no_viz = False
+                should_exit = run_training_with_demo_support(args)
                 if should_exit:
                     break
                     
             elif choice == '2':
-                # Continuar treinamento
+                # Continuar treinamento com dashboard E SUPORTE A DEMO
                 args.continue_training = True
-                should_exit = main_continuous_training(args)
+                args.no_viz = False
+                should_exit = run_training_with_demo_support(args)
                 if should_exit:
                     break
                     
             elif choice == '3':
-                # Demonstrar melhor modelo
+                # Demonstrar melhor modelo (menu tradicional)
                 model_manager = ModelManager()
                 best_model = model_manager.load_best_model()
                 if best_model:
